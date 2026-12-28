@@ -1,4 +1,4 @@
-const CACHE_NAME = 'elite-dips-coach-v1';
+const CACHE_NAME = 'elite-dips-coach-v2';
 const ASSETS = [
   './',
   './index.html',

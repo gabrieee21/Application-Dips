@@ -172,6 +172,7 @@ export function renderProgramView(container, { openModal, closeModal, showToast,
               <div class="num" style="font-size:12px;color:var(--text-2);">
                 ${ex.isEmom ? esc(ex.repsLabel) : `${ex.effectiveSets} × ${esc(ex.repsLabel)}`} @ RPE ${esc(formatRpe(ex.effectiveRpe))} · Repos ${formatDuration(ex.restSec)}
               </div>
+              ${ex.executionTag ? `<div style="font-size:11.5px;font-weight:750;color:${ex.isPaused ? 'var(--emerald)' : 'var(--accent)'};">${esc(ex.executionTag)}</div>` : ''}
             </div>
           `
             )

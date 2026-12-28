@@ -506,8 +506,14 @@ function renderKineticHeroAndDeck(ex, session, draft, inc, hasPersonalCalibratio
       <div class="kg-hero-sub num">
         ${ex.isEmom ? esc(ex.repsLabel) : `${ex.effectiveSets} × ${esc(ex.repsLabel)}`} ·
         Cible <strong>RPE ${esc(formatRpe(ex.effectiveRpe))}</strong> ·
-        Repos ${formatDuration(ex.restSec)}${ex.isCluster ? ' · 20 s' : ''}${ex.isPaused ? ' · Pause 90°' : ''}
+        Repos ${formatDuration(ex.restSec)}${ex.isCluster ? ' · 20 s' : ''}
       </div>
+
+      ${
+        ex.executionTag
+          ? `<div class="kg-exec-pill ${ex.isPaused ? 'is-paused' : ''}">${esc(ex.executionTag)}</div>`
+          : ''
+      }
 
       ${
         hasExplainNote && !cueOpen
@@ -701,6 +707,7 @@ function renderCollapsedExerciseCard(ex, orderNum, draft) {
           <div class="collapsed-meta num">
             ${ex.isEmom ? esc(ex.repsLabel) : `${ex.effectiveSets} × ${esc(ex.repsLabel)}`} · RPE ${esc(formatRpe(ex.effectiveRpe))} · ${formatDuration(ex.restSec)}${logs.length > 0 && !isDone ? ` · ${logs.length}/${ex.effectiveSets}` : ''}
           </div>
+          ${ex.executionTag ? `<div class="collapsed-exec-line">${esc(ex.executionTag)}</div>` : ''}
         </div>
       </div>
       <span class="collapsed-load-pill num">${esc(formatAddedKg(ex.suggestedAddedKg))}</span>

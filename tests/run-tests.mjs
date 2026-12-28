@@ -93,42 +93,47 @@ function assertApprox(actual, expected, tol, msg) {
   assert(ramp85.length >= 5 && ramp85[ramp85.length - 1].addedKg < 85, 'Warmup ramp for +85 kg includes rich progression');
 }
 
-// 2. Macrocycle 54-session generation, Progressive Volume Ramp & Tendon Shield Clamping
+// 2. Macrocycle 54-session generation, Strictly Descending Cascades, Tempo Tags & Tendon Shield Clamping
 {
   const macro = generateMacrocycle(1);
   assert(macro.totalSessions === 54, `Macrocycle has 54 sessions (got ${macro.totalSessions})`);
 
-  // Block 1 Cycle 1 Session A should start gently at 5 sets and be strictly capped at +50 kg!
+  // Block 1 Cycle 1 Session A should deliver real productive volume (8 sets) strictly <= +50 kg in clean descending cascade!
   const s1a = resolveSessionPrescriptions(macro.sessions[0], DEFAULT_PROFILE, 80.0);
-  assert(s1a.totalWorkingSets === 5, `B1 C1 S-A starts gently at 5 sets (got ${s1a.totalWorkingSets})`);
+  assert(s1a.totalWorkingSets === 8, `B1 C1 S-A delivers productive 8 sets (got ${s1a.totalWorkingSets})`);
   assert(s1a.anyTendonCapped === true, 'B1 C1 S-A detects active Tendon Shield capping');
-  for (const ex of s1a.resolvedExercises) {
-    assert(ex.suggestedAddedKg <= 50.0, `B1 C1 S-A exercise ${ex.id} clamped <= +50 kg (got ${ex.suggestedAddedKg})`);
-  }
+  assert(s1a.resolvedExercises[0].suggestedAddedKg === 50.0, 'S1A Ex1 capped cleanly at +50 kg');
+  assert(s1a.resolvedExercises[1].suggestedAddedKg < 50.0 && s1a.resolvedExercises[1].suggestedAddedKg >= 35.0, 'S1A Ex2 drops cleanly (~+40 kg)');
+  assert(s1a.resolvedExercises[2].suggestedAddedKg === 20.0, 'S1A Ex3 finishes at +20 kg high-rep');
 
-  // Nominal mode shows uncapped muscular curve (~+65 kg for 6 reps @ 7.5/8)
+  // Nominal mode shows uncapped muscular curve for Ex1
   const s1aNom = resolveSessionPrescriptions(macro.sessions[0], DEFAULT_PROFILE, 80.0, null, {}, { useNominal: true });
   assert(s1aNom.resolvedExercises[0].suggestedAddedKg > 55, 'Nominal view shows true uncapped muscular target');
 
-  // Block 1 volume ramps cleanly: C1=5 -> C2=6 -> C3=7 -> C4=8 on Session A
-  const s2a = resolveSessionPrescriptions(macro.sessions[3], DEFAULT_PROFILE, 80.0);
-  const s3a = resolveSessionPrescriptions(macro.sessions[6], DEFAULT_PROFILE, 80.0);
-  const s4a = resolveSessionPrescriptions(macro.sessions[9], DEFAULT_PROFILE, 80.0);
-  assert(s2a.totalWorkingSets === 6, `B1 C2 S-A = 6 sets (got ${s2a.totalWorkingSets})`);
-  assert(s3a.totalWorkingSets === 7, `B1 C3 S-A = 7 sets (got ${s3a.totalWorkingSets})`);
-  assert(s4a.totalWorkingSets === 8, `B1 C4 S-A = 8 sets (got ${s4a.totalWorkingSets})`);
-
-  // Resolve ALL 54 sessions with both Tendon Shield ON and OFF without any NaN
-  const unlockedProfile = { ...DEFAULT_PROFILE, tendonShield: { ...DEFAULT_TENDON_SHIELD, enabled: false } };
-  for (const s of macro.sessions) {
-    const rCapped = resolveSessionPrescriptions(s, DEFAULT_PROFILE, 80.0);
-    const rFree = resolveSessionPrescriptions(s, unlockedProfile, 80.0);
-    assert(rCapped.resolvedExercises.length > 0 && rFree.resolvedExercises.length > 0, `Session ${s.id} resolves exercises`);
-    for (const ex of rCapped.resolvedExercises) {
-      assert(!Number.isNaN(ex.suggestedAddedKg) && ex.suggestedAddedKg <= 50.0, `${s.id}/${ex.id} respects +50 kg cap`);
-    }
-    for (const ex of rFree.resolvedExercises) {
-      assert(!Number.isNaN(ex.suggestedAddedKg) && ex.suggestedAddedKg >= 0, `${s.id}/${ex.id} valid uncapped`);
+  // STRICT INVARIANT AUDIT: Across ALL 54 sessions & 7 Tendon Cap levels (50..100 kg),
+  // ZERO upward load jumps, ZERO flat duplicate blocks, visible executionTag on every exercise, EMOMs properly loaded!
+  for (const cap of [50, 55, 60, 65, 70, 80, 100]) {
+    const prof = { ...DEFAULT_PROFILE, tendonShield: { ...DEFAULT_TENDON_SHIELD, capAddedKg: cap } };
+    for (const s of macro.sessions) {
+      const r = resolveSessionPrescriptions(s, prof, 80.0);
+      assert(r.resolvedExercises.length > 0, `Session ${s.id} resolves exercises`);
+      for (let i = 0; i < r.resolvedExercises.length; i++) {
+        const ex = r.resolvedExercises[i];
+        assert(Boolean(ex.executionTag && ex.executionTag.length > 5), `${s.id}/${ex.id} has visible executionTag`);
+        assert(!Number.isNaN(ex.suggestedAddedKg) && ex.suggestedAddedKg >= 0 && ex.suggestedAddedKg <= cap, `${s.id}/${ex.id} valid & <= cap ${cap}`);
+        if (ex.isEmom) {
+          assert(ex.suggestedAddedKg >= 20, `${s.id}/${ex.id} EMOM load realistic >= +20 kg (got ${ex.suggestedAddedKg})`);
+        }
+        if (!ex.isTest && i > 0) {
+          const prev = r.resolvedExercises[i - 1];
+          if (prev.suggestedAddedKg > 0) {
+            assert(
+              ex.suggestedAddedKg < prev.suggestedAddedKg,
+              `Strict descending cascade at cap=${cap} ${s.id}: ${prev.id}(${prev.suggestedAddedKg}) -> ${ex.id}(${ex.suggestedAddedKg})`
+            );
+          }
+        }
+      }
     }
   }
 }
@@ -138,14 +143,19 @@ function assertApprox(actual, expected, tol, msg) {
   const macro = generateMacrocycle(1);
   const s1a = resolveSessionPrescriptions(macro.sessions[0], DEFAULT_PROFILE, 80.0);
   const loggedClean50 = {
-    b1_c1_ctrl: [
-      { addedKg: 50, reps: 6, rpe: 7.5 },
-      { addedKg: 50, reps: 6, rpe: 7.5 },
-      { addedKg: 50, reps: 6, rpe: 7.5 }
+    b1_c1_tempo: [
+      { addedKg: 50, reps: 8, rpe: 7.5 },
+      { addedKg: 50, reps: 8, rpe: 7.5 },
+      { addedKg: 50, reps: 8, rpe: 7.5 },
+      { addedKg: 50, reps: 8, rpe: 7.5 }
     ],
-    b1_c1_vol: [
-      { addedKg: 50, reps: 10, rpe: 7.5 },
-      { addedKg: 50, reps: 10, rpe: 7.5 }
+    b1_c1_vol_mid: [
+      { addedKg: 40, reps: 12, rpe: 8.0 },
+      { addedKg: 40, reps: 12, rpe: 8.0 }
+    ],
+    b1_c1_vol_light: [
+      { addedKg: 20, reps: 18, rpe: 8.0 },
+      { addedKg: 20, reps: 18, rpe: 8.0 }
     ]
   };
   const metrics50 = computeSessionMetrics({
@@ -288,15 +298,20 @@ function assertApprox(actual, expected, tol, msg) {
 
   // Log Session 1 sets & complete with 0/10 pain -> unlocks +52.5 kg & records tonnage
   const s1 = store.getCurrentResolvedSession();
-  store.logSet(s1.resolvedExercises[0].id, { addedKg: 50, reps: 6, rpe: 7.5 });
-  store.logSet(s1.resolvedExercises[0].id, { addedKg: 50, reps: 6, rpe: 7.5 });
-  store.logSet(s1.resolvedExercises[0].id, { addedKg: 50, reps: 6, rpe: 7.5 });
-  store.logSet(s1.resolvedExercises[1].id, { addedKg: 50, reps: 10, rpe: 7.5 });
-  store.logSet(s1.resolvedExercises[1].id, { addedKg: 50, reps: 10, rpe: 7.5 });
+  store.logSet(s1.resolvedExercises[0].id, { addedKg: 50, reps: 8, rpe: 7.5 });
+  store.logSet(s1.resolvedExercises[0].id, { addedKg: 50, reps: 8, rpe: 7.5 });
+  store.logSet(s1.resolvedExercises[0].id, { addedKg: 50, reps: 8, rpe: 7.5 });
+  store.logSet(s1.resolvedExercises[0].id, { addedKg: 50, reps: 8, rpe: 7.5 });
+  store.logSet(s1.resolvedExercises[1].id, { addedKg: 40, reps: 12, rpe: 8.0 });
+  store.logSet(s1.resolvedExercises[1].id, { addedKg: 40, reps: 12, rpe: 8.0 });
+  store.logSet(s1.resolvedExercises[2].id, { addedKg: 20, reps: 18, rpe: 8.0 });
+  store.logSet(s1.resolvedExercises[2].id, { addedKg: 20, reps: 18, rpe: 8.0 });
 
-  const done = store.completeCurrentSession({ pecBicepsPain: 0, fatigue: 4, sessionRpe: 7.5 });
-  assert(getSessionAddedTonnageKg(done) === 1900, `Added tonnage exact: (18+20)*50 = 1900 kg (got ${getSessionAddedTonnageKg(done)})`);
-  assert(getSessionSystemTonnageKg(done) === 38 * 124, `System tonnage exact: 38*(74+50) = 4712 kg (got ${getSessionSystemTonnageKg(done)})`);
+  const done = store.completeCurrentSession({ pecBicepsPain: 0, fatigue: 4, sessionRpe: 8.0 });
+  // (32*50) + (24*40) + (36*20) = 1600 + 960 + 720 = 3280 kg added tonnage!
+  assert(getSessionAddedTonnageKg(done) === 3280, `Added tonnage exact: 3280 kg (got ${getSessionAddedTonnageKg(done)})`);
+  // Total reps = 92; system tonnage = 3280 + 92*74 = 10088 kg
+  assert(getSessionSystemTonnageKg(done) === 3280 + 92 * 74, `System tonnage exact: 10088 kg (got ${getSessionSystemTonnageKg(done)})`);
   assertApprox(store.getState().profile.tendonShield.capAddedKg, 52.5, 0.01, 'Store persists Tendon Cap unlock +50 -> +52.5 kg');
   assert(store.getState().currentSessionIndex === 1, 'Queue advances to Session 2');
 
